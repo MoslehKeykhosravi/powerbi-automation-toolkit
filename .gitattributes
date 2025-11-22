@@ -1,0 +1,53 @@
+# Git attributes for line ending handling
+# This ensures consistent line endings across different operating systems
+
+# PowerShell files - use CRLF (Windows standard)
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+
+# Markdown files - use LF (cross-platform standard)
+*.md text eol=lf
+
+# JSON files - use LF
+*.json text eol=lf
+
+# XML files - use CRLF
+*.xml text eol=crlf
+
+# Configuration files
+*.config text eol=crlf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Text files
+*.txt text eol=crlf
+*.log text eol=crlf
+
+# Script files
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+
+# Environment files
+.env.example text eol=lf
+.env text eol=lf
+
+# Documentation
+*.md text eol=lf
+CHANGELOG.md text eol=lf
+CONTRIBUTING.md text eol=lf
+README.md text eol=lf
+LICENSE text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.exe binary
+*.dll binary
+

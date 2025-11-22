@@ -1,0 +1,64 @@
+# PowerShell Scripts - Power BI Backup Automation
+# Git ignore file for sensitive data and temporary files
+
+# Sensitive configuration files
+*.xml
+*.cred.xml
+*_cred.xml
+shared.cred.xml
+email_*_cred.xml
+servers.xml
+email_recipients.xml
+
+# Local configuration directory
+PBI_Backup_Config/
+%LOCALAPPDATA%/PBI_Backup_Config/
+
+# Log files
+*.log
+Logs/
+*.log.*
+
+# Backup directories
+PowerBI_Reports_*/
+*_Backup/
+Dashboard Backup/
+
+# Environment files with secrets
+.env
+.env.local
+.env.*.local
+
+# Windows Credential Manager exports
+*.vault
+
+# Temporary files
+*.tmp
+*.temp
+*~
+.DS_Store
+Thumbs.db
+
+# PowerShell execution policy bypass files
+*.ps1.bak
+*.ps1.old
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Windows specific
+desktop.ini
+$RECYCLE.BIN/
+
+# Test files
+test_*.ps1
+*_test.ps1
+
+# Documentation drafts
+README.draft.md
+CHANGELOG.draft.md
+
