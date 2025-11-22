@@ -621,8 +621,3 @@ For issues, questions, or contributions:
 - Task scheduler integration
 - Report permissions management
 - LDAP configuration helper
-
----
-
-**⚠️ Important Security Note:** Always review and update credentials regularly. Never commit configuration files or credential files to version control.
-

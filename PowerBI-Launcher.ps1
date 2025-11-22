@@ -16,6 +16,7 @@ $TASK_SCHEDULER_SCRIPT = Join-Path $SCRIPT_DIR "PowerBI-TaskScheduler.ps1"
 $PBI_DOWNLOAD_SCRIPT = Join-Path $SCRIPT_DIR "PowerBI-Backup.ps1"
 $CONNECTION_STRINGS_SCRIPT = Join-Path $SCRIPT_DIR "PowerBI-ConnectionStrings.ps1"
 $REPORT_PERMISSIONS_SCRIPT = Join-Path $SCRIPT_DIR "PowerBI-ReportPermissions.ps1"
+$EMAIL_NOTIFICATION_SCRIPT = Join-Path $SCRIPT_DIR "PowerBI-EmailNotification.ps1"
 
 # ===================================================================
 # LOAD ENVIRONMENT VARIABLES FROM .env FILE
@@ -476,6 +477,30 @@ function Test-TaskSchedulerConfigured {
     return $false
 }
 
+function Test-EmailConfigured {
+    <#
+    .SYNOPSIS
+    Checks if email is configured
+    #>
+    try {
+        $emailModulePath = Join-Path $SCRIPT_DIR "Modules\PowerBI-Email\PowerBI-Email.psd1"
+        if (-not (Test-Path $emailModulePath)) {
+            $emailModulePath = Join-Path $SCRIPT_DIR "Modules\PowerBI-Email\PowerBI-Email.psm1"
+        }
+        if (Test-Path $emailModulePath) {
+            Import-Module $emailModulePath -Force -ErrorAction SilentlyContinue
+            if (Get-Command -Name "Import-EmailConfig" -ErrorAction SilentlyContinue) {
+                $emailConfig = Import-EmailConfig
+                if ($emailConfig -and $emailConfig.Recipients.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($emailConfig.FromEmail)) {
+                    return $true
+                }
+            }
+        }
+    } catch {}
+    
+    return $false
+}
+
 function Get-ConfigurationStatus {
     <#
     .SYNOPSIS
@@ -775,7 +800,7 @@ function Show-UserFriendlyError {
 # Create main form
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Power BI Backup Launcher"
-$form.Size = New-Object System.Drawing.Size(650, 640)
+$form.Size = New-Object System.Drawing.Size(650, 560)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
@@ -834,19 +859,27 @@ $btnTheme.Add_Click({
 })
 
 # Buttons section
+# Title ends at y=55, so button panel starts at y=75 (20px margin)
+# 3 rows x 2 columns layout:
+# Row 1: Credentials (30px from top) | Configuration (30px from top)
+# Row 2: Connection Strings (100px from top) | Task Scheduler (100px from top)
+# Row 3: Report Permissions (170px from top) | Email Configuration (170px from top)
+# Each button: 55px height, 10px spacing between rows
+# Button panel height: 170 + 55 + 30 = 255px (30px top margin, 30px bottom margin)
+# Status labels start at y=350 (75+255+20)
 $buttonPanel = New-Object System.Windows.Forms.Panel
-$buttonPanel.Location = New-Object System.Drawing.Point(50, 90)
-$buttonPanel.Size = New-Object System.Drawing.Size(550, 310)
+$buttonPanel.Location = New-Object System.Drawing.Point(50, 75)
+$buttonPanel.Size = New-Object System.Drawing.Size(550, 255)
 $buttonPanel.BackColor = $script:ThemeColors.PanelBackground
 $buttonPanel.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
 $form.Controls.Add($buttonPanel)
 
-# Credentials button (First)
+# Row 1: Credentials button (left) - First
 $btnCredentials = New-Object System.Windows.Forms.Button
 $btnCredentials.Text = "Manage Credentials"
 $btnCredentials.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
 $btnCredentials.Location = New-Object System.Drawing.Point(30, 30)
-$btnCredentials.Size = New-Object System.Drawing.Size(490, 55)
+$btnCredentials.Size = New-Object System.Drawing.Size(240, 55)
 $btnCredentials.BackColor = [System.Drawing.Color]::DarkOrange
 $btnCredentials.ForeColor = [System.Drawing.Color]::White
 $btnCredentials.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
@@ -854,12 +887,12 @@ $btnCredentials.FlatAppearance.BorderSize = 0
 $buttonPanel.Controls.Add($btnCredentials)
 Add-ToolTip -Control $btnCredentials -Text "Configure shared credentials for all Power BI servers. These credentials will be used to access all configured servers."
 
-# Configuration button (Second)
+# Row 1: Configuration button (right) - Second
 $btnConfiguration = New-Object System.Windows.Forms.Button
 $btnConfiguration.Text = "Power BI Backup Configuration"
 $btnConfiguration.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
-$btnConfiguration.Location = New-Object System.Drawing.Point(30, 100)
-$btnConfiguration.Size = New-Object System.Drawing.Size(490, 55)
+$btnConfiguration.Location = New-Object System.Drawing.Point(280, 30)
+$btnConfiguration.Size = New-Object System.Drawing.Size(240, 55)
 $btnConfiguration.BackColor = [System.Drawing.Color]::ForestGreen
 $btnConfiguration.ForeColor = [System.Drawing.Color]::White
 $btnConfiguration.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
@@ -867,11 +900,11 @@ $btnConfiguration.FlatAppearance.BorderSize = 0
 $buttonPanel.Controls.Add($btnConfiguration)
 Add-ToolTip -Control $btnConfiguration -Text "Add Power BI servers and configure backup settings. Requires credentials to be set first."
 
-# Connection Strings button (Third)
+# Row 2: Connection Strings button (left) - Third
 $btnConnectionStrings = New-Object System.Windows.Forms.Button
 $btnConnectionStrings.Text = "Connection Strings Extractor"
 $btnConnectionStrings.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
-$btnConnectionStrings.Location = New-Object System.Drawing.Point(30, 170)
+$btnConnectionStrings.Location = New-Object System.Drawing.Point(30, 100)
 $btnConnectionStrings.Size = New-Object System.Drawing.Size(240, 55)
 $btnConnectionStrings.BackColor = [System.Drawing.Color]::Purple
 $btnConnectionStrings.ForeColor = [System.Drawing.Color]::White
@@ -880,11 +913,11 @@ $btnConnectionStrings.FlatAppearance.BorderSize = 0
 $buttonPanel.Controls.Add($btnConnectionStrings)
 Add-ToolTip -Control $btnConnectionStrings -Text "Extract connection strings from reports and import to SQL Server. Requires credentials and server configuration."
 
-# Task Scheduler button (Fourth)
+# Row 2: Task Scheduler button (right) - Fourth
 $btnTaskScheduler = New-Object System.Windows.Forms.Button
 $btnTaskScheduler.Text = "Task Scheduler"
 $btnTaskScheduler.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
-$btnTaskScheduler.Location = New-Object System.Drawing.Point(280, 170)
+$btnTaskScheduler.Location = New-Object System.Drawing.Point(280, 100)
 $btnTaskScheduler.Size = New-Object System.Drawing.Size(240, 55)
 $btnTaskScheduler.BackColor = [System.Drawing.Color]::DodgerBlue
 $btnTaskScheduler.ForeColor = [System.Drawing.Color]::White
@@ -893,12 +926,12 @@ $btnTaskScheduler.FlatAppearance.BorderSize = 0
 $buttonPanel.Controls.Add($btnTaskScheduler)
 Add-ToolTip -Control $btnTaskScheduler -Text "Schedule automated backups using Windows Task Scheduler. Create daily, weekly, or hourly backup tasks."
 
-# Report Permissions button (Fifth)
+# Row 3: Report Permissions button (left) - Fifth
 $btnReportPermissions = New-Object System.Windows.Forms.Button
 $btnReportPermissions.Text = "Report Permissions Manager"
 $btnReportPermissions.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
-$btnReportPermissions.Location = New-Object System.Drawing.Point(30, 240)
-$btnReportPermissions.Size = New-Object System.Drawing.Size(490, 55)
+$btnReportPermissions.Location = New-Object System.Drawing.Point(30, 170)
+$btnReportPermissions.Size = New-Object System.Drawing.Size(240, 55)
 $btnReportPermissions.BackColor = [System.Drawing.Color]::DarkMagenta
 $btnReportPermissions.ForeColor = [System.Drawing.Color]::White
 $btnReportPermissions.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
@@ -906,10 +939,25 @@ $btnReportPermissions.FlatAppearance.BorderSize = 0
 $buttonPanel.Controls.Add($btnReportPermissions)
 Add-ToolTip -Control $btnReportPermissions -Text "Manage user and group permissions for Power BI reports. Requires credentials and server configuration."
 
+# Row 3: Email Configuration button (right) - Sixth
+$btnEmail = New-Object System.Windows.Forms.Button
+$btnEmail.Text = "Email Configuration"
+$btnEmail.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
+$btnEmail.Location = New-Object System.Drawing.Point(280, 170)
+$btnEmail.Size = New-Object System.Drawing.Size(240, 55)
+$btnEmail.BackColor = [System.Drawing.Color]::Teal
+$btnEmail.ForeColor = [System.Drawing.Color]::White
+$btnEmail.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+$btnEmail.FlatAppearance.BorderSize = 0
+$buttonPanel.Controls.Add($btnEmail)
+Add-ToolTip -Control $btnEmail -Text "Configure email notifications for backup summaries. Set recipients and email credentials."
+
+# Status labels section (below button panel)
+# Button panel ends at y=330 (75+255), so status labels start at y=350 (20px margin)
 # Credential status label (first line)
 $lblCredentialStatus = New-Object System.Windows.Forms.Label
 $lblCredentialStatus.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Regular)
-$lblCredentialStatus.Location = New-Object System.Drawing.Point(75, 420)
+$lblCredentialStatus.Location = New-Object System.Drawing.Point(75, 350)
 $lblCredentialStatus.Size = New-Object System.Drawing.Size(500, 25)
 $lblCredentialStatus.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
 $form.Controls.Add($lblCredentialStatus)
@@ -917,7 +965,7 @@ $form.Controls.Add($lblCredentialStatus)
 # Configuration status label (second line)
 $lblConfigurationStatus = New-Object System.Windows.Forms.Label
 $lblConfigurationStatus.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Regular)
-$lblConfigurationStatus.Location = New-Object System.Drawing.Point(75, 445)
+$lblConfigurationStatus.Location = New-Object System.Drawing.Point(75, 375)
 $lblConfigurationStatus.Size = New-Object System.Drawing.Size(500, 25)
 $lblConfigurationStatus.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
 $form.Controls.Add($lblConfigurationStatus)
@@ -925,10 +973,18 @@ $form.Controls.Add($lblConfigurationStatus)
 # Task Scheduler status label (third line)
 $lblTaskSchedulerStatus = New-Object System.Windows.Forms.Label
 $lblTaskSchedulerStatus.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Regular)
-$lblTaskSchedulerStatus.Location = New-Object System.Drawing.Point(75, 470)
+$lblTaskSchedulerStatus.Location = New-Object System.Drawing.Point(75, 400)
 $lblTaskSchedulerStatus.Size = New-Object System.Drawing.Size(500, 25)
 $lblTaskSchedulerStatus.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
 $form.Controls.Add($lblTaskSchedulerStatus)
+
+# Email status label (fourth line)
+$lblEmailStatus = New-Object System.Windows.Forms.Label
+$lblEmailStatus.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Regular)
+$lblEmailStatus.Location = New-Object System.Drawing.Point(75, 425)
+$lblEmailStatus.Size = New-Object System.Drawing.Size(500, 25)
+$lblEmailStatus.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+$form.Controls.Add($lblEmailStatus)
 
 # Function to update credential status label
 function Update-CredentialStatusLabel {
@@ -990,6 +1046,25 @@ function Update-TaskSchedulerStatusLabel {
     $label.AutoSize = $false
 }
 
+# Function to update email status label
+function Update-EmailStatusLabel {
+    $labelVar = Get-Variable -Name "lblEmailStatus" -ErrorAction SilentlyContinue
+    if (-not $labelVar) { return }
+    
+    $label = $labelVar.Value
+    if (Test-EmailConfigured) {
+        $label.Text = ([char]0x2713) + " Email notifications are configured"
+        $label.ForeColor = [System.Drawing.Color]::Green
+    } else {
+        $label.Text = ([char]0x26A0) + " Email notifications are not configured (optional)"
+        $label.ForeColor = [System.Drawing.Color]::Gray
+    }
+    
+    $label.BackColor = [System.Drawing.Color]::Transparent
+    $label.Padding = New-Object System.Windows.Forms.Padding(0, 0, 0, 0)
+    $label.AutoSize = $false
+}
+
 # Function to enable/disable Report Permissions button based on credentials AND configuration
 function Update-ReportPermissionsButtonState {
     $buttonVar = Get-Variable -Name "btnReportPermissions" -ErrorAction SilentlyContinue
@@ -1016,6 +1091,7 @@ function Update-AllStatusLabels {
     Update-CredentialStatusLabel
     Update-ConfigurationStatusLabel
     Update-TaskSchedulerStatusLabel
+    Update-EmailStatusLabel
     Update-ConnectionStringsButtonState
     Update-ConfigurationButtonState
     Update-ReportPermissionsButtonState
@@ -1061,11 +1137,13 @@ function Update-ConfigurationButtonState {
 Update-AllStatusLabels
 
 # Close button
+# Last status label ends at y=450 (425+25), so close button at y=470 (20px margin)
 $btnClose = New-Object System.Windows.Forms.Button
 $btnClose.Text = 'Close'
-$btnClose.Location = New-Object System.Drawing.Point(275, 510)
+$btnClose.Location = New-Object System.Drawing.Point(275, 470)
 $btnClose.Size = New-Object System.Drawing.Size(100, 35)
 $btnClose.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$btnClose.FlatStyle = [System.Windows.Forms.FlatStyle]::Standard
 $form.Controls.Add($btnClose)
 
 # ===================================================================
@@ -1187,6 +1265,90 @@ $btnReportPermissions.Add_Click({
             -ErrorMessage "Failed to launch Report Permissions Manager" `
             -WhatWentWrong "The permissions script could not be executed. This may be due to missing configuration, script permissions, or execution policy restrictions." `
             -HowToFix "1. Ensure credentials and servers are configured first`n2. Verify the script exists at: $REPORT_PERMISSIONS_SCRIPT`n3. Check execution policy: Set-ExecutionPolicy RemoteSigned -Scope CurrentUser`n4. Verify you have permissions to manage report permissions on the server" `
+            -TroubleshootingLink "Docs\troubleshooting.md"
+    }
+})
+
+$btnEmail.Add_Click({
+    try {
+        if (-not (Test-Path $EMAIL_NOTIFICATION_SCRIPT)) {
+            [System.Windows.Forms.MessageBox]::Show("Email Notification script not found: $EMAIL_NOTIFICATION_SCRIPT", "Error", 'OK', 'Error') | Out-Null
+            return
+        }
+        
+        # Verify email module exists
+        $emailModulePath = Join-Path $SCRIPT_DIR "Modules\PowerBI-Email\PowerBI-Email.psd1"
+        if (-not (Test-Path $emailModulePath)) {
+            $emailModulePath = Join-Path $SCRIPT_DIR "Modules\PowerBI-Email\PowerBI-Email.psm1"
+            if (-not (Test-Path $emailModulePath)) {
+                [System.Windows.Forms.MessageBox]::Show("PowerBI-Email module not found at: $emailModulePath`n`nPlease ensure the module exists in the Modules\PowerBI-Email\ directory.", "Module Not Found", 'OK', 'Error') | Out-Null
+                return
+            }
+        }
+        
+        Write-Host "`n=== Launching Email Configuration ===" -ForegroundColor Green
+        
+        # Get absolute paths
+        $emailScriptPath = (Resolve-Path $EMAIL_NOTIFICATION_SCRIPT -ErrorAction Stop).Path
+        $scriptDirPath = (Resolve-Path $SCRIPT_DIR -ErrorAction Stop).Path
+        
+        # Create a wrapper script that properly sets up the environment and shows errors
+        $tempScript = Join-Path $env:TEMP "PBI_Email_Launcher_$(Get-Random).ps1"
+        $tempScriptContent = @"
+# Temporary launcher script for Email Configuration
+`$ErrorActionPreference = 'Stop'
+try {
+    # Change to script directory so modules can be found
+    Set-Location '$scriptDirPath'
+    
+    # Run the email notification script
+    & '$emailScriptPath' -ShowDialog
+}
+catch {
+    # Show error in a message box so user can see it
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.MessageBox]::Show(
+        "Error launching Email Configuration:`n`n`$(`$_.Exception.Message)`n`nPlease check:`n- PowerBI-Email module exists in Modules\PowerBI-Email\`n- PowerBI-Common module exists in Modules\PowerBI-Common\`n- Execution policy allows script execution",
+        "Email Configuration Error",
+        [System.Windows.Forms.MessageBoxButtons]::OK,
+        [System.Windows.Forms.MessageBoxIcon]::Error
+    ) | Out-Null
+    exit 1
+}
+"@
+        $tempScriptContent | Out-File -FilePath $tempScript -Encoding UTF8 -Force
+        
+        try {
+            # Launch the script and wait for it to complete
+            $process = Start-Process -FilePath "powershell.exe" `
+                -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tempScript`"" `
+                -WorkingDirectory $scriptDirPath `
+                -WindowStyle Normal -PassThru -ErrorAction Stop
+            
+            # Wait for the process to exit (email dialog is modal, so this waits for it to close)
+            if ($process) {
+                $process.WaitForExit()
+                # Small delay to ensure any file system changes are synced
+                Start-Sleep -Milliseconds 300
+            }
+        }
+        finally {
+            # Clean up temporary script
+            if (Test-Path $tempScript) {
+                Remove-Item -Path $tempScript -Force -ErrorAction SilentlyContinue
+            }
+        }
+        
+        # Refresh status after email dialog closes
+        Update-AllStatusLabels
+    }
+    catch {
+        $errorMessage = $_.Exception.Message
+        Write-Host "Error launching Email Configuration: $errorMessage" -ForegroundColor Red
+        Show-UserFriendlyError -Title "Email Configuration Error" `
+            -ErrorMessage "Failed to launch Email Configuration" `
+            -WhatWentWrong "The email notification script could not be executed. Error: $errorMessage" `
+            -HowToFix "1. Verify the script exists at: $EMAIL_NOTIFICATION_SCRIPT`n2. Check execution policy: Set-ExecutionPolicy RemoteSigned -Scope CurrentUser`n3. Ensure you have permissions to run PowerShell scripts`n4. Check that PowerShell is installed and accessible`n5. Verify the PowerBI-Email module exists in Modules\PowerBI-Email\" `
             -TroubleshootingLink "Docs\troubleshooting.md"
     }
 })
@@ -1490,6 +1652,11 @@ $form.Add_KeyDown({
         }
         $e.Handled = $true
     }
+    # Alt+E: Email Configuration
+    elseif ($e.Alt -and $e.KeyCode -eq [System.Windows.Forms.Keys]::E) {
+        $btnEmail.PerformClick()
+        $e.Handled = $true
+    }
     # Escape: Close
     elseif ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) {
         $form.Close()
@@ -1512,6 +1679,7 @@ Add-ToolTip -Control $btnConfiguration -Text "Add Power BI servers and configure
 Add-ToolTip -Control $btnConnectionStrings -Text "Extract connection strings from reports and import to SQL Server. Keyboard shortcut: Alt+S"
 Add-ToolTip -Control $btnTaskScheduler -Text "Schedule automated backups using Windows Task Scheduler. Keyboard shortcut: Alt+T"
 Add-ToolTip -Control $btnReportPermissions -Text "Manage user and group permissions for Power BI reports. Keyboard shortcut: Alt+P"
+Add-ToolTip -Control $btnEmail -Text "Configure email notifications for backup summaries. Set recipients and email credentials. Keyboard shortcut: Alt+E"
 Add-ToolTip -Control $btnTheme -Text "Toggle between light and dark mode. Current theme: $($script:CurrentTheme). Press F1 for Setup Wizard"
 
 # ===================================================================

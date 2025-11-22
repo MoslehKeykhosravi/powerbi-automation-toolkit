@@ -20,8 +20,17 @@ $SCRIPT_DIR = if ($PSCommandPath -and $PSCommandPath.Trim().Length -gt 0) { Spli
 # Load PowerBI-Common module
 $commonModulePath = Join-Path $SCRIPT_DIR "Modules\PowerBI-Common\PowerBI-Common.psm1"
 if (Test-Path $commonModulePath) {
-    Import-Module $commonModulePath -Force -ErrorAction Stop
-    Write-Verbose "PowerBI-Common module loaded successfully"
+    try {
+        Import-Module $commonModulePath -Force -ErrorAction Stop
+        Write-Verbose "PowerBI-Common module loaded successfully"
+    } catch {
+        Write-Warning "Failed to load PowerBI-Common module: $($_.Exception.Message)"
+        # Fallback: Load environment variables from .env file
+        $ENV_LOADER = Join-Path $SCRIPT_DIR "PowerBI-EnvLoader.ps1"
+        if (Test-Path $ENV_LOADER) {
+            . $ENV_LOADER
+        }
+    }
 } else {
     # Fallback: Load environment variables from .env file if module not found
     $ENV_LOADER = Join-Path $SCRIPT_DIR "PowerBI-EnvLoader.ps1"
@@ -29,6 +38,22 @@ if (Test-Path $commonModulePath) {
         . $ENV_LOADER
     } else {
         Write-Warning "PowerBI-Common module and PowerBI-EnvLoader.ps1 not found. Some features may not work."
+    }
+}
+
+# Ensure Get-EnvValue function exists (fallback if module didn't load)
+if (-not (Get-Command -Name "Get-EnvValue" -ErrorAction SilentlyContinue)) {
+    function Get-EnvValue {
+        param(
+            [Parameter(Mandatory=$true)]
+            [string]$Key,
+            [string]$DefaultValue = ""
+        )
+        $value = [System.Environment]::GetEnvironmentVariable($Key, [System.EnvironmentVariableTarget]::Process)
+        if ([string]::IsNullOrWhiteSpace($value)) {
+            return $DefaultValue
+        }
+        return $value
     }
 }
 
@@ -41,12 +66,6 @@ if (Test-Path $modulePath) {
     Write-Error "PowerBI-Email module not found at: $modulePath"
     exit 1
 }
-
-# ===================================================================
-# FUNCTIONS
-# ===================================================================
-# All functions are now in Modules/PowerBI-Email/PowerBI-Email.psm1
-# ===================================================================
 
 # ===================================================================
 # MAIN EXECUTION

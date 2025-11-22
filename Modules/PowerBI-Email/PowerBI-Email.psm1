@@ -10,6 +10,26 @@ if (Test-Path $CommonModulePath) {
     Import-Module $CommonModulePath -Force -ErrorAction SilentlyContinue
 }
 
+# Fallback Get-EnvValue function if PowerBI-Common didn't load properly
+if (-not (Get-Command -Name "Get-EnvValue" -ErrorAction SilentlyContinue)) {
+    function Get-EnvValue {
+        <#
+        .SYNOPSIS
+        Gets an environment variable value with optional default
+        #>
+        param(
+            [Parameter(Mandatory=$true)]
+            [string]$Key,
+            [string]$DefaultValue = ""
+        )
+        $value = [System.Environment]::GetEnvironmentVariable($Key, [System.EnvironmentVariableTarget]::Process)
+        if ([string]::IsNullOrWhiteSpace($value)) {
+            return $DefaultValue
+        }
+        return $value
+    }
+}
+
 # ===================================================================
 # FUNCTIONS
 # ===================================================================
@@ -237,7 +257,8 @@ function Find-LatestSummaryFile {
     if ([string]::IsNullOrWhiteSpace($BackupRoot)) {
         $defaultConfigPath = Get-EnvValue -Key "DEFAULT_CONFIG_PATH" -DefaultValue ""
         if ([string]::IsNullOrWhiteSpace($defaultConfigPath)) {
-            Write-Warning "DEFAULT_CONFIG_PATH is not set in .env file. Cannot determine BackupRoot from config."
+            # Silently return null - this is expected if DEFAULT_CONFIG_PATH is not set
+            # The user can manually browse for summary files
             return $null
         }
         $configPath = $defaultConfigPath
@@ -508,7 +529,7 @@ function Show-EmailSenderDialog {
     # Create the main form
     $form = New-Object System.Windows.Forms.Form
     $form.Text = "Power BI Backup Summary Email Sender"
-    $form.Size = New-Object System.Drawing.Size(900, 850)
+    $form.Size = New-Object System.Drawing.Size(730, 720)
     $form.StartPosition = "CenterScreen"
     $form.FormBorderStyle = "FixedDialog"
     $form.MaximizeBox = $false
@@ -621,47 +642,12 @@ function Show-EmailSenderDialog {
     $fromHintLabel.ForeColor = [System.Drawing.Color]::Gray
     $form.Controls.Add($fromHintLabel)
     
-    # Set Credentials button for From email
-    $setCredentialsButton = New-Object System.Windows.Forms.Button
-    $setCredentialsButton.Text = "Set Password"
-    $setCredentialsButton.Font = New-Object System.Drawing.Font("Segoe UI", 8)
-    $setCredentialsButton.Location = New-Object System.Drawing.Point(380, 152)
-    $setCredentialsButton.Size = New-Object System.Drawing.Size(100, 26)
-    $setCredentialsButton.BackColor = [System.Drawing.Color]::SteelBlue
-    $setCredentialsButton.ForeColor = [System.Drawing.Color]::White
-    $setCredentialsButton.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
-    $form.Controls.Add($setCredentialsButton)
     
-    $setCredentialsButton.Add_Click({
-        $fromEmail = $fromEmailTextBox.Text.Trim()
-        if ([string]::IsNullOrWhiteSpace($fromEmail)) {
-            [System.Windows.Forms.MessageBox]::Show("Please enter a From email address first.", "Missing Email", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
-            return
-        }
-        
-        try {
-            Set-FromEmailCredential -FromEmail $fromEmail
-            [System.Windows.Forms.MessageBox]::Show("Password saved successfully for: $fromEmail`n`nCredentials are stored securely in Windows Credential Manager.", "Credentials Saved", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
-        }
-        catch {
-            [System.Windows.Forms.MessageBox]::Show("Failed to save credentials: $($_.Exception.Message)", "Error", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
-        }
-    })
-    
-    # Info label about credentials
-    $credInfoLabel = New-Object System.Windows.Forms.Label
-    $credInfoLabel.Text = "💡 Click 'Set Password' to store the password for sending emails"
-    $credInfoLabel.Font = New-Object System.Drawing.Font("Segoe UI", 7)
-    $credInfoLabel.Location = New-Object System.Drawing.Point(490, 177)
-    $credInfoLabel.Size = New-Object System.Drawing.Size(380, 16)
-    $credInfoLabel.ForeColor = [System.Drawing.Color]::DarkBlue
-    $form.Controls.Add($credInfoLabel)
-    
-    # Recipients section
+    # Recipients section - moved down below From Email hint (hint ends at y=193, so start at y=205)
     $recipientsLabel = New-Object System.Windows.Forms.Label
     $recipientsLabel.Text = "Email Recipients:"
     $recipientsLabel.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
-    $recipientsLabel.Location = New-Object System.Drawing.Point(20, 210)
+    $recipientsLabel.Location = New-Object System.Drawing.Point(20, 205)
     $recipientsLabel.Size = New-Object System.Drawing.Size(150, 20)
     $form.Controls.Add($recipientsLabel)
     
@@ -669,13 +655,13 @@ function Show-EmailSenderDialog {
     $domainLabel = New-Object System.Windows.Forms.Label
     $domainLabel.Text = "Domain:"
     $domainLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-    $domainLabel.Location = New-Object System.Drawing.Point(20, 240)
+    $domainLabel.Location = New-Object System.Drawing.Point(20, 235)
     $domainLabel.Size = New-Object System.Drawing.Size(80, 20)
     $form.Controls.Add($domainLabel)
     
     $domainTextBox = New-Object System.Windows.Forms.TextBox
     $domainTextBox.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-    $domainTextBox.Location = New-Object System.Drawing.Point(100, 238)
+    $domainTextBox.Location = New-Object System.Drawing.Point(100, 233)
     $domainTextBox.Size = New-Object System.Drawing.Size(200, 24)
     $domainTextBox.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $form.Controls.Add($domainTextBox)
@@ -684,7 +670,7 @@ function Show-EmailSenderDialog {
     $domainHintLabel = New-Object System.Windows.Forms.Label
     $domainHintLabel.Text = "e.g. @company.com"
     $domainHintLabel.Font = New-Object System.Drawing.Font("Segoe UI", 8)
-    $domainHintLabel.Location = New-Object System.Drawing.Point(100, 262)
+    $domainHintLabel.Location = New-Object System.Drawing.Point(100, 257)
     $domainHintLabel.Size = New-Object System.Drawing.Size(200, 16)
     $domainHintLabel.ForeColor = [System.Drawing.Color]::Gray
     $form.Controls.Add($domainHintLabel)
@@ -693,13 +679,13 @@ function Show-EmailSenderDialog {
     $usernameLabel = New-Object System.Windows.Forms.Label
     $usernameLabel.Text = "Username:"
     $usernameLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-    $usernameLabel.Location = New-Object System.Drawing.Point(320, 240)
+    $usernameLabel.Location = New-Object System.Drawing.Point(320, 235)
     $usernameLabel.Size = New-Object System.Drawing.Size(80, 20)
     $form.Controls.Add($usernameLabel)
     
     $usernameTextBox = New-Object System.Windows.Forms.TextBox
     $usernameTextBox.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-    $usernameTextBox.Location = New-Object System.Drawing.Point(400, 238)
+    $usernameTextBox.Location = New-Object System.Drawing.Point(400, 233)
     $usernameTextBox.Size = New-Object System.Drawing.Size(200, 24)
     $usernameTextBox.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $form.Controls.Add($usernameTextBox)
@@ -708,7 +694,7 @@ function Show-EmailSenderDialog {
     $usernameHintLabel = New-Object System.Windows.Forms.Label
     $usernameHintLabel.Text = "e.g. john.doe"
     $usernameHintLabel.Font = New-Object System.Drawing.Font("Segoe UI", 8)
-    $usernameHintLabel.Location = New-Object System.Drawing.Point(400, 262)
+    $usernameHintLabel.Location = New-Object System.Drawing.Point(400, 257)
     $usernameHintLabel.Size = New-Object System.Drawing.Size(200, 16)
     $usernameHintLabel.ForeColor = [System.Drawing.Color]::Gray
     $form.Controls.Add($usernameHintLabel)
@@ -717,7 +703,7 @@ function Show-EmailSenderDialog {
     $addButton = New-Object System.Windows.Forms.Button
     $addButton.Text = "Add Recipient"
     $addButton.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
-    $addButton.Location = New-Object System.Drawing.Point(610, 237)
+    $addButton.Location = New-Object System.Drawing.Point(610, 232)
     $addButton.Size = New-Object System.Drawing.Size(100, 28)
     $addButton.BackColor = [System.Drawing.Color]::DodgerBlue
     $addButton.ForeColor = [System.Drawing.Color]::White
@@ -727,7 +713,7 @@ function Show-EmailSenderDialog {
     
     # Recipients list (DataGridView)
     $dgv = New-Object System.Windows.Forms.DataGridView
-    $dgv.Location = New-Object System.Drawing.Point(20, 300)
+    $dgv.Location = New-Object System.Drawing.Point(20, 295)
     $dgv.Size = New-Object System.Drawing.Size(690, 200)
     $dgv.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right -bor [System.Windows.Forms.AnchorStyles]::Bottom
     $dgv.BackgroundColor = [System.Drawing.Color]::White
@@ -901,19 +887,19 @@ function Show-EmailSenderDialog {
     
     $form.Controls.Add($dgv)
     
-    # Email Preview section
+    # Email Preview section - adjusted position after moving recipients down
     $previewLabel = New-Object System.Windows.Forms.Label
     $previewLabel.Text = "Email Format Preview:"
     $previewLabel.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
-    $previewLabel.Location = New-Object System.Drawing.Point(20, 520)
+    $previewLabel.Location = New-Object System.Drawing.Point(20, 515)
     $previewLabel.Size = New-Object System.Drawing.Size(200, 20)
     $previewLabel.Anchor = [System.Windows.Forms.AnchorStyles]::Bottom -bor [System.Windows.Forms.AnchorStyles]::Left
     $form.Controls.Add($previewLabel)
     
     $previewTextBox = New-Object System.Windows.Forms.TextBox
     $previewTextBox.Font = New-Object System.Drawing.Font("Consolas", 8)
-    $previewTextBox.Location = New-Object System.Drawing.Point(20, 545)
-    $previewTextBox.Size = New-Object System.Drawing.Size(690, 120)
+    $previewTextBox.Location = New-Object System.Drawing.Point(20, 540)
+    $previewTextBox.Size = New-Object System.Drawing.Size(690, 25)
     $previewTextBox.Multiline = $true
     $previewTextBox.ScrollBars = [System.Windows.Forms.ScrollBars]::Vertical
     $previewTextBox.ReadOnly = $true
@@ -943,11 +929,14 @@ function Show-EmailSenderDialog {
     # Initial preview
     & $updatePreview
     
-    # Buttons at bottom
+    # Buttons at bottom - aligned with preview text box end (x=710)
+    # Preview text box ends at x=710, so buttons should end there too
+    # Cancel button: 80px wide, so x=630 (710-80)
+    # Send button: 110px wide, so x=510 (630-110-10 spacing)
     $scheduleButton = New-Object System.Windows.Forms.Button
     $scheduleButton.Text = "Schedule Email"
     $scheduleButton.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-    $scheduleButton.Location = New-Object System.Drawing.Point(20, 680)
+    $scheduleButton.Location = New-Object System.Drawing.Point(20, 580)
     $scheduleButton.Size = New-Object System.Drawing.Size(120, 35)
     $scheduleButton.BackColor = [System.Drawing.Color]::Orange
     $scheduleButton.ForeColor = [System.Drawing.Color]::White
@@ -958,7 +947,7 @@ function Show-EmailSenderDialog {
     $sendButton = New-Object System.Windows.Forms.Button
     $sendButton.Text = "Send Email"
     $sendButton.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
-    $sendButton.Location = New-Object System.Drawing.Point(600, 680)
+    $sendButton.Location = New-Object System.Drawing.Point(510, 580)
     $sendButton.Size = New-Object System.Drawing.Size(110, 40)
     $sendButton.BackColor = [System.Drawing.Color]::Green
     $sendButton.ForeColor = [System.Drawing.Color]::White
@@ -969,8 +958,8 @@ function Show-EmailSenderDialog {
     $cancelButton = New-Object System.Windows.Forms.Button
     $cancelButton.Text = "Cancel"
     $cancelButton.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-    $cancelButton.Location = New-Object System.Drawing.Point(720, 685)
-    $cancelButton.Size = New-Object System.Drawing.Size(80, 35)
+    $cancelButton.Location = New-Object System.Drawing.Point(630, 580)
+    $cancelButton.Size = New-Object System.Drawing.Size(80, 40)
     $cancelButton.BackColor = [System.Drawing.Color]::LightGray
     $cancelButton.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
     $cancelButton.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
